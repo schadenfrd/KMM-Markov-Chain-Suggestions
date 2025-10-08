@@ -1,0 +1,7 @@
+TEAM_ID=
+
+PRODUCT_NAME=Markov-chain-suggestions
+PRODUCT_BUNDLE_IDENTIFIER=org.fieldontrack.text.suggest.Markov-chain-suggestions$(TEAM_ID)
+
+CURRENT_PROJECT_VERSION=1
+MARKETING_VERSION=1.0
