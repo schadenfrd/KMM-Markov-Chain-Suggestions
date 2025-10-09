@@ -6,7 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -20,6 +21,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -46,7 +57,23 @@ fun SuggestingTextField(
     onOkClick: (() -> Unit)? = null,
 ) {
     var suggestions by remember { mutableStateOf(emptyList<Suggestion>()) }
-//    val scope = rememberCoroutineScope() // kept for future cancellation control
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+        var textFieldValue by remember(value) { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+
+    fun commit() {
+        val key = suggestionKey ?: fieldId
+        val phrase = value.trim()
+        if (phrase.isNotEmpty()) {
+            committer.commit(key, phrase)
+        }
+
+        onOkClick?.invoke()
+        suggestions = emptyList()
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+    }
 
     LaunchedEffect(value, fieldId, checklistId, suggestionKey) {
         snapshotFlow { value }
@@ -68,10 +95,40 @@ fun SuggestingTextField(
 
     Column(modifier = modifier) {
         OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = textFieldValue,
+            onValueChange = { newV ->
+                textFieldValue = newV
+                onValueChange(newV.text)
+            },
             label = { Text("Type here") },
-            modifier = Modifier.fillMaxWidth()
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(
+                onDone = { commit() },
+                onGo = { commit() },
+                onSearch = { commit() },
+                onSend = { commit() },
+            ),
+            trailingIcon = {
+                Text(
+                    "\u2713", // checkmark
+                    modifier = Modifier
+                        .clickable { commit() }
+                        .padding(horizontal = 4.dp)
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .onPreviewKeyEvent { event ->
+                    if ((event.key == Key.Enter || event.key == Key.NumPadEnter) &&
+                        event.type == KeyEventType.KeyUp
+                    ) {
+                        commit()
+                        true
+                    } else {
+                        false
+                    }
+                }
         )
         if (suggestions.isNotEmpty()) {
             LazyColumn(
@@ -92,7 +149,9 @@ fun SuggestingTextField(
                                     value.takeLastWhile { it.isLetterOrDigit() || it == '\'' }
                                 val saved = (s.text.length - tail.length).coerceAtLeast(0)
                                 telemetry.keystrokesSaved(fieldId, saved)
-                                onValueChange(applySuggestion(value, s))
+                                val newText = applySuggestion(value, s)
+                                onValueChange(newText)
+                                textFieldValue = TextFieldValue(newText, selection = TextRange(newText.length))
                             }
                     )
                     if (idx < suggestions.lastIndex) HorizontalDivider(
@@ -103,16 +162,5 @@ fun SuggestingTextField(
                 }
             }
         }
-        Button(
-            onClick = {
-                val key = suggestionKey ?: fieldId
-                val phrase = value.trim()
-                if (phrase.isNotEmpty()) {
-                    committer.commit(key, phrase)
-                }
-                onOkClick?.invoke()
-            },
-            modifier = Modifier.padding(top = 8.dp)
-        ) { Text("OK") }
     }
 }
