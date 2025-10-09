@@ -14,6 +14,8 @@ data class Query(
     val checklistId: String? = null,
     val locale: String = "en",
     val max: Int = 5,
+    // Optional grouping key for history lists; if null, providers may fallback to fieldId.
+    val suggestionKey: String? = null,
 )
 
 data class Suggestion(

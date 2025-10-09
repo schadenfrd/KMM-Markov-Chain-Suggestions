@@ -5,49 +5,49 @@ interface ChecklistRepository {
     fun items(checklistId: String?, fieldId: String, locale: String): List<String>
 }
 
+/** MRU history store for full phrases, capped per key. */
 interface PhraseStats {
-    fun topPhrases(fieldId: String, locale: String, limit: Int = 20): List<String>
-    fun record(fieldId: String, phrase: String, userId: String?, timestampMs: Long = 0L)
+    /** Most-recent-first list for this key. */
+    fun topRecent(key: String, limit: Int = 10): List<String>
+
+    /** Record a phrase: move to front, de-dupe, cap at [max]. */
+    fun recordRecent(key: String, phrase: String, max: Int = 10)
 }
 
-class InMemoryChecklistRepository(
-    private val data: MutableMap<Key, MutableList<String>> = mutableMapOf()
-) : ChecklistRepository {
-    data class Key(val checklistId: String?, val fieldId: String, val locale: String)
+/** In-memory MRU implementation with O(n) operations; n<=10 so trivial cost. */
+class InMemoryRecentPhrases : PhraseStats {
+    private val lists = mutableMapOf<String, ArrayDeque<String>>()
 
-    override fun items(checklistId: String?, fieldId: String, locale: String): List<String> {
-        // Prefer exact key, then fallbacks by locale and field.
-        val exact = data[Key(checklistId, fieldId, locale)]
-        if (exact != null) return exact
-        val anyLocale = data[Key(checklistId, fieldId, "*")]
-        if (anyLocale != null) return anyLocale
-        val fieldOnly = data[Key(null, fieldId, locale)] ?: data[Key(null, fieldId, "*")]
-        return fieldOnly ?: emptyList()
-    }
+    override fun topRecent(key: String, limit: Int): List<String> =
+        lists[key]?.take(limit) ?: emptyList()
 
-    fun put(checklistId: String?, fieldId: String, locale: String, items: List<String>) {
-        data.getOrPut(Key(checklistId, fieldId, locale)) { mutableListOf() }.apply {
-            clear(); addAll(items)
-        }
+    override fun recordRecent(key: String, phrase: String, max: Int) {
+        val dq = lists.getOrPut(key) { ArrayDeque() }
+        // Case-sensitive de-dupe to preserve literal variants; switch to ignoreCase if desired.
+        dq.removeAll { it == phrase }
+        dq.addFirst(phrase)
+        while (dq.size > max) dq.removeLast()
     }
 }
 
-class InMemoryPhraseStats : PhraseStats {
-    // key: fieldId|locale -> phrase -> count
-    private val counts = mutableMapOf<String, MutableMap<String, Int>>()
-
-    override fun topPhrases(fieldId: String, locale: String, limit: Int): List<String> =
-        counts[key(fieldId, locale)]
-            ?.entries
-            ?.sortedByDescending { it.value }
-            ?.map { it.key }
-            ?.take(limit)
-            ?: emptyList()
-
-    override fun record(fieldId: String, phrase: String, userId: String?, timestampMs: Long) {
-        val map = counts.getOrPut(key(fieldId, locale = "*")) { mutableMapOf() }
-        map[phrase] = (map[phrase] ?: 0) + 1
-    }
-
-    private fun key(fieldId: String, locale: String) = "$fieldId|$locale"
-}
+//class InMemoryChecklistRepository(
+//    private val data: MutableMap<Key, MutableList<String>> = mutableMapOf()
+//) : ChecklistRepository {
+//    data class Key(val checklistId: String?, val fieldId: String, val locale: String)
+//
+//    override fun items(checklistId: String?, fieldId: String, locale: String): List<String> {
+//        // Prefer exact key, then fallbacks by locale and field.
+//        val exact = data[Key(checklistId, fieldId, locale)]
+//        if (exact != null) return exact
+//        val anyLocale = data[Key(checklistId, fieldId, "*")]
+//        if (anyLocale != null) return anyLocale
+//        val fieldOnly = data[Key(null, fieldId, locale)] ?: data[Key(null, fieldId, "*")]
+//        return fieldOnly ?: emptyList()
+//    }
+//
+//    fun put(checklistId: String?, fieldId: String, locale: String, items: List<String>) {
+//        data.getOrPut(Key(checklistId, fieldId, locale)) { mutableListOf() }.apply {
+//            clear(); addAll(items)
+//        }
+//    }
+//}

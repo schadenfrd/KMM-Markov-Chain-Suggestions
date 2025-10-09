@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,8 +25,13 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 
 @Composable
 fun MainContent() {
-    var input by remember { mutableStateOf("") }
-    var okCount by remember { mutableStateOf(0) }
+    var text1 by remember { mutableStateOf("") }
+    var text2 by remember { mutableStateOf("") }
+    var text3 by remember { mutableStateOf("") }
+    var text4 by remember { mutableStateOf("") }
+
+    val engine = remember { DemoEngineProvider.demoEngine() }
+    val committer = remember { DemoEngineProvider.committer }
 
     Column(
         modifier = Modifier
@@ -38,23 +41,58 @@ fun MainContent() {
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val engine = remember { DemoEngineProvider.demoEngine() }
-
+        Text("Fields sharing def-A", style = MaterialTheme.typography.titleMedium)
         SuggestingTextField(
-            value = input,
-            onValueChange = { input = it },
-            fieldId = "resolution",
-            checklistId = "default",
+            value = text1,
+            onValueChange = { text1 = it },
+            fieldId = "field1",
             engine = engine,
             modifier = Modifier.fillMaxWidth(),
-            telemetry = DemoTelemetry
+            telemetry = DemoTelemetry,
+            suggestionKey = "def-A",
+            committer = committer,
+            onOkClick = {}
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = { okCount += 1 }) {
-            Text("OK")
-        }
-        Spacer(Modifier.height(12.dp))
-        Text("OK pressed $okCount times")
+        SuggestingTextField(
+            value = text2,
+            onValueChange = { text2 = it },
+            fieldId = "field2",
+            engine = engine,
+            modifier = Modifier.fillMaxWidth(),
+            telemetry = DemoTelemetry,
+            suggestionKey = "def-A",
+            committer = committer,
+            onOkClick = {}
+        )
+
+        Spacer(Modifier.height(16.dp))
+        Text("Different definition def-B", style = MaterialTheme.typography.titleMedium)
+        SuggestingTextField(
+            value = text3,
+            onValueChange = { text3 = it },
+            fieldId = "field3",
+            engine = engine,
+            modifier = Modifier.fillMaxWidth(),
+            telemetry = DemoTelemetry,
+            suggestionKey = "def-B",
+            committer = committer,
+            onOkClick = {}
+        )
+
+        Spacer(Modifier.height(16.dp))
+        Text("Custom key custom-X", style = MaterialTheme.typography.titleMedium)
+        SuggestingTextField(
+            value = text4,
+            onValueChange = { text4 = it },
+            fieldId = "field4",
+            engine = engine,
+            modifier = Modifier.fillMaxWidth(),
+            telemetry = DemoTelemetry,
+            suggestionKey = "custom-X",
+            committer = committer,
+            onOkClick = {}
+        )
     }
 }
 
