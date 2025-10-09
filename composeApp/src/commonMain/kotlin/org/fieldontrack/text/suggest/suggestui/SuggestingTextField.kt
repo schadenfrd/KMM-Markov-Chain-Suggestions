@@ -55,6 +55,7 @@ fun SuggestingTextField(
     suggestionKey: String? = null,
     committer: HistoryCommitter = NoopHistoryCommitter,
     onOkClick: (() -> Unit)? = null,
+    showInlineOk: Boolean = true,
 ) {
     var suggestions by remember { mutableStateOf(emptyList<Suggestion>()) }
     val focusManager = LocalFocusManager.current
@@ -109,14 +110,16 @@ fun SuggestingTextField(
                 onSearch = { commit() },
                 onSend = { commit() },
             ),
-            trailingIcon = {
-                Text(
-                    "\u2713", // checkmark
-                    modifier = Modifier
-                        .clickable { commit() }
-                        .padding(horizontal = 4.dp)
-                )
-            },
+            trailingIcon = if (showInlineOk) {
+                {
+                    Text(
+                        "\u2713", // checkmark
+                        modifier = Modifier
+                            .clickable { commit() }
+                            .padding(horizontal = 4.dp)
+                    )
+                }
+            } else null,
             modifier = Modifier
                 .fillMaxWidth()
                 .onPreviewKeyEvent { event ->
