@@ -16,6 +16,8 @@ data class Query(
     val max: Int = 5,
     // Optional grouping key for history lists; if null, providers may fallback to fieldId.
     val suggestionKey: String? = null,
+    // An optional query identifier sourced from the field definition for analytics/routing.
+    val queryId: String? = null,
 )
 
 data class Suggestion(
@@ -41,3 +43,13 @@ fun Query.prevTokens(n: Int): List<String> =
         .split(" ", "\n", "\t", limit = 0)
         .filter { it.isNotBlank() }
         .takeLast(n)
+
+/** True if the cursor is at the start of a line (no token before it or previous char is newline). */
+fun Query.isStartOfLine(): Boolean {
+    if (textBeforeCursor.isEmpty()) return true
+    val last = textBeforeCursor.last()
+    // No non-whitespace token before cursor or directly after a newline
+    if (last == '\n') return true
+    val tokenBefore = textBeforeCursor.takeLastWhile { !it.isWhitespace() }
+    return tokenBefore.isEmpty()
+}

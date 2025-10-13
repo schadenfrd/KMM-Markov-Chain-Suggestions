@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import org.fieldontrack.text.suggest.engine.FieldDefinition
+import org.fieldontrack.text.suggest.engine.HistoryAdmin
 import org.fieldontrack.text.suggest.engine.HistoryCommitter
 import org.fieldontrack.text.suggest.engine.SuggestionEngine
 import org.fieldontrack.text.suggest.engine.Telemetry
@@ -28,11 +30,12 @@ import org.fieldontrack.text.suggest.suggestui.SuggestingTextField
 fun EditFieldScreen(
     title: String,
     fieldId: String,
-    suggestionKey: String?,
+    definition: FieldDefinition,
     initialText: String,
     engine: SuggestionEngine,
     telemetry: Telemetry,
     committer: HistoryCommitter,
+    admin: HistoryAdmin,
     onCommitAndClose: (finalText: String) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -54,8 +57,10 @@ fun EditFieldScreen(
             fieldId = fieldId,
             engine = engine,
             telemetry = telemetry,
-            suggestionKey = suggestionKey,
+            suggestionKey = definition.suggestionKey,
             committer = committer,
+            admin = admin,
+            definition = definition,
             onOkClick = { onCommitAndClose(text) },
             showInlineOk = false,
             modifier = Modifier.fillMaxWidth()
@@ -78,7 +83,7 @@ fun EditFieldScreen(
             Button(
                 onClick = {
                     // Accept: commit phrase to history and close
-                    val key = suggestionKey ?: fieldId
+                    val key = definition.suggestionKey ?: fieldId
                     val phrase = text.trim()
                     if (phrase.isNotEmpty()) {
                         committer.commit(key, phrase)

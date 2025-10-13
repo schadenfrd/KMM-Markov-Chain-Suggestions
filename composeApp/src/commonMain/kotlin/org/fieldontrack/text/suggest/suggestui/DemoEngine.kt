@@ -1,10 +1,6 @@
 package org.fieldontrack.text.suggest.suggestui
 
-import org.fieldontrack.text.suggest.engine.HistoryProvider
-import org.fieldontrack.text.suggest.engine.InMemoryRecentPhrases
-import org.fieldontrack.text.suggest.engine.SuggestionEngine
-import org.fieldontrack.text.suggest.engine.SuggestionEngineImpl
-import org.fieldontrack.text.suggest.engine.HistoryCommitter
+import org.fieldontrack.text.suggest.engine.*
 
 object DemoEngineProvider {
     private val recent = InMemoryRecentPhrases()
@@ -13,6 +9,13 @@ object DemoEngineProvider {
         override fun commit(key: String, phrase: String) {
             recent.recordRecent(key, phrase, max = 10)
         }
+    }
+
+    val admin: HistoryAdmin = object : HistoryAdmin {
+        override fun pin(key: String, phrase: String) = recent.pin(key, phrase)
+        override fun unpin(key: String, phrase: String) = recent.unpin(key, phrase)
+        override fun isPinned(key: String, phrase: String): Boolean = recent.isPinned(key, phrase)
+        override fun delete(key: String, phrase: String) = recent.delete(key, phrase)
     }
 
     private val engine: SuggestionEngine by lazy {

@@ -16,3 +16,11 @@ interface HistoryCommitter {
 object NoopHistoryCommitter : HistoryCommitter {
     override fun commit(key: String, phrase: String) { /* no-op */ }
 }
+
+/** Admin operations for history suggestions (pin/unpin/delete). */
+interface HistoryAdmin {
+    fun pin(key: String, phrase: String)
+    fun unpin(key: String, phrase: String)
+    fun isPinned(key: String, phrase: String): Boolean
+    fun delete(key: String, phrase: String)
+}

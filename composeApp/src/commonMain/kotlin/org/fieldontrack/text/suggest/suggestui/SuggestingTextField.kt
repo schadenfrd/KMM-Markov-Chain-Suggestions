@@ -1,10 +1,7 @@
 package org.fieldontrack.text.suggest.suggestui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,20 +25,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
-import org.fieldontrack.text.suggest.engine.HistoryCommitter
-import org.fieldontrack.text.suggest.engine.NoopHistoryCommitter
-import org.fieldontrack.text.suggest.engine.NoopTelemetry
-import org.fieldontrack.text.suggest.engine.Query
-import org.fieldontrack.text.suggest.engine.Suggestion
-import org.fieldontrack.text.suggest.engine.SuggestionEngine
-import org.fieldontrack.text.suggest.engine.Telemetry
-import org.fieldontrack.text.suggest.engine.applySuggestion
+import org.fieldontrack.text.suggest.engine.*
 
 @Composable
 fun SuggestingTextField(
@@ -54,6 +45,8 @@ fun SuggestingTextField(
     telemetry: Telemetry = NoopTelemetry,
     suggestionKey: String? = null,
     committer: HistoryCommitter = NoopHistoryCommitter,
+    admin: HistoryAdmin? = null,
+    definition: FieldDefinition? = null,
     onOkClick: (() -> Unit)? = null,
     showInlineOk: Boolean = true,
 ) {
@@ -61,31 +54,40 @@ fun SuggestingTextField(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
-        var textFieldValue by remember(value) { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+    var textFieldValue by remember(value) { mutableStateOf(TextFieldValue(value, selection = TextRange(value.length))) }
+
+    // trigger refresh after admin actions
+    var refreshTick by remember { mutableStateOf(0) }
+
+    fun effectiveKey(): String = definition?.suggestionKey ?: suggestionKey ?: fieldId
 
     fun commit() {
-        val key = suggestionKey ?: fieldId
-        val phrase = value.trim()
+        val key = effectiveKey()
+        val phrase = textFieldValue.text.trim()
         if (phrase.isNotEmpty()) {
             committer.commit(key, phrase)
         }
-
         onOkClick?.invoke()
         suggestions = emptyList()
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
     }
 
-    LaunchedEffect(value, fieldId, checklistId, suggestionKey) {
-        snapshotFlow { value }
+    LaunchedEffect(textFieldValue, fieldId, checklistId, suggestionKey, definition, refreshTick) {
+        snapshotFlow { textFieldValue }
             .debounce(150)
-            .collectLatest { v ->
+            .collectLatest { tfv ->
+                val cursor = tfv.selection.start.coerceIn(0, tfv.text.length)
+                val before = tfv.text.substring(0, cursor)
+                val after = tfv.text.substring(cursor)
                 val q = Query(
-                    textBeforeCursor = v,
+                    textBeforeCursor = before,
+                    textAfterCursor = after,
                     fieldId = fieldId,
                     checklistId = checklistId,
-                    max = 10,
-                    suggestionKey = suggestionKey,
+                    max = definition?.maxItems ?: 10,
+                    suggestionKey = effectiveKey(),
+                    queryId = definition?.queryId,
                 )
                 engine.suggestions(q).collectLatest { list ->
                     suggestions = list
@@ -142,17 +144,44 @@ fun SuggestingTextField(
             ) {
                 items(suggestions.size) { idx ->
                     val s = suggestions[idx]
+                    val keyNow = effectiveKey()
+                    val pinned = admin?.isPinned(keyNow, s.text) == true
                     ListItem(
-                        headlineContent = { Text(s.text) },
+                        headlineContent = {
+                            Text(
+                                s.text,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingContent = {
+                            Row {
+                                Text(
+                                    if (pinned) "\uD83D\uDCCC" else "\uD83D\uDCCD", // pushpin vs map pin
+                                    modifier = Modifier
+                                        .padding(end = 12.dp)
+                                        .clickable {
+                                            if (pinned) admin?.unpin(keyNow, s.text) else admin?.pin(keyNow, s.text)
+                                            refreshTick++
+                                        }
+                                )
+                                Text(
+                                    "\u2715", // X
+                                    modifier = Modifier.clickable {
+                                        admin?.delete(keyNow, s.text)
+                                        refreshTick++
+                                    }
+                                )
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
                                 telemetry.selection(fieldId, s)
-                                val tail =
-                                    value.takeLastWhile { it.isLetterOrDigit() || it == '\'' }
+                                val tail = textFieldValue.text.takeLastWhile { it.isLetterOrDigit() || it == '\'' }
                                 val saved = (s.text.length - tail.length).coerceAtLeast(0)
                                 telemetry.keystrokesSaved(fieldId, saved)
-                                val newText = applySuggestion(value, s)
+                                val newText = applySuggestion(textFieldValue.text, s)
                                 onValueChange(newText)
                                 textFieldValue = TextFieldValue(newText, selection = TextRange(newText.length))
                             }
